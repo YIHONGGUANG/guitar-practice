@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Guitar Master - 吉他练习助手</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans SC', sans-serif;
+            background: #0a0a0a;
+            color: #e5e5e5;
+        }
+        
+        .guitar-gradient {
+            background: linear-gradient(135deg, #1a1a1a 0%, #2d1810 50%, #1a1a1a 100%);
+        }
+        
+        .wood-texture {
+            background-image: 
+                repeating-linear-gradient(90deg, transparent, transparent 50px, rgba(255,255,255,.03) 50px, rgba(255,255,255,.03) 51px),
+                repeating-linear-gradient(0deg, transparent, transparent 50px, rgba(255,255,255,.03) 50px, rgba(255,255,255,.03) 51px);
+        }
+        
+        .string {
+            transition: all 0.1s ease;
+            box-shadow: 0 0 10px rgba(255, 200, 100, 0.3);
+        }
+        
+        .string.vibrating {
+            animation: vibrate 0.3s ease-in-out;
+        }
+        
+        @keyframes vibrate {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-2px); }
+            75% { transform: translateX(2px); }
+        }
+        
+        .fret {
+            background: linear-gradient(to bottom, #3a3a3a, #2a2a2a);
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.5);
+        }
+        
+        .chord-shape {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        
+        .chord-shape:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+        }
+        
+        .metronome-pendulum {
+            transform-origin: bottom center;
+            transition: transform 0.1s;
+        }
+        
+        .metronome-pendulum.swinging {
+            animation: swing calc(60s / var(--bpm, 60)) infinite alternate ease-in-out;
+        }
+        
+        @keyframes swing {
+            from { transform: rotate(-15deg); }
+            to { transform: rotate(15deg); }
+        }
+        
+        .progress-ring {
+            transform: rotate(-90deg);
+        }
+        
+        .progress-ring-circle {
+            transition: stroke-dashoffset 0.35s;
+        }
+        
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .active-tab {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: white;
+        }
+        
+        .fret-marker {
+            background: radial-gradient(circle, #e5e5e5 0%, #a3a3a3 100%);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body class="min-h-screen guitar-gradient wood-texture">
+
+    <!-- Header -->
+    <header class="sticky top-0 z-50 glass-panel border-b border-white/10">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-full bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-2xl">
+                    🎸
+                </div>
+                <h1 class="text-2xl font-bold bg-gradient-to-r from-amber-400 to-orange-500 bg-clip-text text-transparent">
+                    Guitar Master
+                </h1>
+            </div>
+            <div class="flex items-center space-x-4 text-sm text-gray-400">
+                <span id="practice-timer">00:00:00</span>
+                <div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Navigation -->
+    <nav class="max-w-7xl mx-auto px-4 py-6">
+        <div class="flex space-x-2 overflow-x-auto pb-2">
+            <button onclick="switchTab('metronome')" id="tab-metronome" class="active-tab px-6 py-3 rounded-full font-medium transition-all whitespace-nowrap">
+                节拍器
+            </button>
+            <button onclick="switchTab('chords')" id="tab-chords" class="px-6 py-3 rounded-full font-medium transition-all whitespace-nowrap hover:bg-white/10">
+                和弦库
+            </button>
+            <button onclick="switchTab('fretboard')" id="tab-fretboard" class="px-6 py-3 rounded-full font-medium transition-all whitespace-nowrap hover:bg-white/10">
+                指板训练
+            </button>
+            <button onclick="switchTab('practice')" id="tab-practice" class="px-6 py-3 rounded-full font-medium transition-all whitespace-nowrap hover:bg-white/10">
+                练习计划
+            </button>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 pb-12">
+
+        <!-- Metronome Section -->
+        <section id="section-metronome" class="space-y-6">
+            <div class="grid md:grid-cols-2 gap-6">
+                <!-- Metronome Visual -->
+                <div class="glass-panel rounded-3xl p-8 relative overflow-hidden">
+                    <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-amber-500 to-orange-500"></div>
+                    <h2 class="text-2xl font-bold mb-6 text-amber-400">节拍器</h2>
+                    
+                    <div class="flex flex-col items-center justify-center h-64 relative">
+                        <!-- Metronome Body -->
+                        <div class="w-32 h-40 bg-gradient-to-b from-amber-700 to-amber-900 rounded-t-3xl rounded-b-lg relative shadow-2xl">
+                            <div class="absolute top-4 left-1/2 transform -translate-x-1/2 w-20 h-20 rounded-full bg-black/30 flex items-center justify-center border-4 border-amber-600">
+                                <span id="bpm-display" class="text-3xl font-bold text-white">120</span>
+                            </div>
+                            <!-- Pendulum -->
+                            <div id="pendulum" class="metronome-pendulum absolute bottom-4 left-1/2 w-1 h-24 bg-amber-400 origin-bottom -translate-x-1/2 rounded-full">
+                                <div class="absolute top-0 left-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-amber-300 shadow-lg"></div>
+                            </div>
+                        </div>
+                        <div class="w-36 h-4 bg-amber-950 rounded-full mt-1 shadow-xl"></div>
+                    </div>
+
+                    <div class="mt-8 space-y-4">
+                        <div class="flex items-center justify-between">
+                            <span class="text-gray-400">BPM</span>
+                            <span id="bpm-value" class="text-2xl font-bold text-amber-400">120</span>
+                        </div>
+                        <input type="range" id="bpm-slider" min="40" max="208" value="120" 
+                               class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-amber-500">
+                        <div class="flex justify-between text-xs text-gray-500">
+                            <span>40</span>
+                            <span>208</span>
+                        </div>
+                        
+                        <div class="flex gap-3 mt-6">
+                            <button id="metro-toggle" onclick="toggleMetronome()" 
+                                    class="flex-1 py-3 rounded-xl bg-gradient-to-r from-green-600 to-green-700 hover:from-green-500 hover:to-green-600 font-bold transition-all transform active:scale-95">
+                                开始
+                            </button>
+                            <button onclick="tapTempo()" 
+                                    class="px-6 py-3 rounded-xl bg-white/10 hover:bg-white/20 font-medium transition-all">
+                                拍速
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Rhythm Patterns -->
+                <div class="glass-panel rounded-3xl p-8">
+                    <h3 class="text-xl font-bold mb-6 text-amber-400">节奏型</h3>
+                    <div class="grid grid-cols-2 gap-3">
+                        <button onclick="setPattern('4/4')" class="pattern-btn active-pattern p-4 rounded-xl bg-white/5 hover:bg-white/10 border border-amber-500/50 transition-all text-left">
+                            <div class="font-bold text-lg">4/4 拍</div>
+                            <div class="text-sm text-gray-400 mt-1">强-弱-次强-弱</div>
+                        </button>
+                        <button onclick="setPattern('3/4')" class="pattern-btn p-4 rounded-xl bg-white/5 hover:bg-white/10 border border-transparent transition-all text-left">
+                            <div class="font-bold text-lg">3/4 拍</div>
+                            <div class="text-sm text-gray-400 mt-1">强-弱-弱</div>
+                        </button>
+                        <button onclick="setPattern('6/8')" class="pattern-btn p-4 rounded-xl bg-white/5 hover:bg-white/10 border border-transparent transition-all text-left">
+                            <div class="font-bold text-lg">6/8 拍</div>
+                            <div class="text-sm text-gray-400 mt-1">复合拍子</div>
+                        </button>
+                        <button onclick="setPattern('shuffle')" class="pattern-btn p-4 rounded-xl bg-white/5 hover:bg-white/10 border border-transparent transition-all text-left">
+                            <div class="font-bold text-lg">Shuffle</div>
+                            <div class="text-sm text-gray-400 mt-1">摇摆节奏</div>
+                        </button>
+                    </div>
+
+                    <div class="mt-6 p-4 rounded-xl bg-black/20">
+                        <h4 class="font-bold mb-3 text-sm text-gray-400 uppercase tracking-wider">当前设置</h4>
+                        <div class="flex justify-between items-center py-2 border-b border-white/5">
+                            <span class="text-gray-400">拍号</span>
+                            <span id="current-pattern" class="font-mono text-amber-400">4/4</span>
+                        </div>
+                        <div class="flex justify-between items-center py-2 border-b border-white/5">
+                            <span class="text-gray-400">每拍音符</span>
+                            <span class="font-mono text-amber-400">四分音符</span>
+                        </div>
+                        <div class="flex justify-between items-center py-2">
+                            <span class="text-gray-400">音量</span>
+                            <input type="range" min="0" max="100" value="70" class="w-24 accent-amber-500">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Chords Section -->
+        <section id="section-chords" class="hidden space-y-6">
+            <div class="glass-panel rounded-3xl p-8">
+                <div class="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
+                    <h2 class="text-2xl font-bold text-amber-400">常用和弦库</h2>
+                    <div class="flex gap-2 overflow-x-auto pb-2">
+                        <button onclick="filterChords('all')" class="chord-filter px-4 py-2 rounded-full bg-amber-500 text-white text-sm font-medium">全部</button>
+                        <button onclick="filterChords('major')" class="chord-filter px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-sm font-medium">大调</button>
+                        <button onclick="filterChords('minor')" class="chord-filter px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-sm font-medium">小调</button>
+                        <button onclick="filterChords('seven')" class="chord-filter px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-sm font-medium">七和弦</button>
+                    </div>
+                </div>
+
+                <div id="chords-grid" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+                    <!-- Chords will be generated by JS -->
+                </div>
+            </div>
+
+            <!-- Chord Detail Modal -->
+            <div id="chord-detail" class="hidden glass-panel rounded-3xl p-8 mt-6 border-2 border-amber-500/30">
+                <div class="flex flex-col md:flex-row gap-8">
+                    <div class="flex-1">
+                        <h3 id="selected-chord-name" class="text-4xl font-bold text-amber-400 mb-2">C Major</h3>
+                        <p id="selected-chord-desc" class="text-gray-400 mb-6">C大调和弦，由C-E-G三个音组成</p>
+                        
+                        <div class="space-y-3">
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-400 font-bold">1</div>
+                                <span class="text-gray-300">根音 (Root)</span>
+                                <span id="chord-root" class="ml-auto font-mono text-amber-400">C</span>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-400 font-bold">3</div>
+                                <span class="text-gray-300">三音 (Third)</span>
+                                <span id="chord-third" class="ml-auto font-mono text-amber-400">E</span>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-400 font-bold">5</div>
+                                <span class="text-gray-300">五音 (Fifth)</span>
+                                <span id="chord-fifth" class="ml-auto font-mono text-amber-400">G</span>
+                            </div>
+                        </div>
+
+                        <button onclick="playChord()" class="mt-8 w-full py-4 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 font-bold text-lg transition-all flex items-center justify-center gap-2">
+                            <span>🔊</span> 播放和弦音
+                        </button>
+                    </div>
+
+                    <!-- Fretboard Visualization -->
+                    <div class="flex-1 bg-black/30 rounded-2xl p-6 relative overflow-hidden">
+                        <div class="absolute inset-0 opacity-20" style="background-image: repeating-linear-gradient(0deg, transparent, transparent 39px, #333 39px, #333 40px);"></div>
+                        <div id="chord-diagram" class="relative z-10 h-64 flex items-center justify-center">
+                            <!-- SVG fretboard will be rendered here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Fretboard Section -->
+        <section id="section-fretboard" class="hidden space-y-6">
+            <div class="glass-panel rounded-3xl p-8">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+                    <div>
+                        <h2 class="text-2xl font-bold text-amber-400">指板记忆训练</h2>
+                        <p class="text-gray-400 mt-1">点击琴弦播放音符，练习指板音阶位置</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <select id="key-select" onchange="updateFretboard()" class="bg-black/30 border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-amber-500">
+                            <option value="C">C 调</option>
+                            <option value="G">G 调</option>
+                            <option value="D">D 调</option>
+                            <option value="A">A 调</option>
+                            <option value="E">E 调</option>
+                            <option value="F">F 调</option>
+                        </select>
+                        <select id="scale-select" onchange="updateFretboard()" class="bg-black/30 border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-amber-500">
+                            <option value="major">大调音阶</option>
+                            <option value="minor">小调音阶</option>
+                            <option value="pentatonic">五声音阶</option>
+                            <option value="blues">布鲁斯音阶</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Interactive Fretboard -->
+                <div class="relative overflow-x-auto pb-4">
+                    <div class="min-w-max">
+                        <div class="flex mb-2 text-sm text-gray-500">
+                            <div class="w-12 text-center">空弦</div>
+                            <div class="flex-1 flex justify-between px-4">
+                                <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+                                <span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span>
+                            </div>
+                        </div>
+                        <div id="fretboard-container" class="space-y-1">
+                            <!-- Strings will be generated by JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-8 grid md:grid-cols-3 gap-4">
+                    <div class="bg-black/20 rounded-xl p-4">
+                        <h4 class="font-bold text-amber-400 mb-2">练习模式</h4>
+                        <div class="space-y-2">
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="radio" name="practice-mode" value="free" checked class="accent-amber-500">
+                                <span class="text-sm">自由练习</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="radio" name="practice-mode" value="quiz" class="accent-amber-500">
+                                <span class="text-sm">音名测验</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="radio" name="practice-mode" value="ear" class="accent-amber-500">
+                                <span class="text-sm">听音训练</span>
+                            </label>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-black/20 rounded-xl p-4">
+                        <h4 class="font-bold text-amber-400 mb-2">当前统计</h4>
+                        <div class="grid grid-cols-2 gap-4 text-center">
+                            <div>
+                                <div id="note-count" class="text-2xl font-bold text-white">0</div>
+                                <div class="text-xs text-gray-500">已弹奏</div>
+                            </div>
+                            <div>
+                                <div id="accuracy" class="text-2xl font-bold text-green-400">100%</div>
+                                <div class="text-xs text-gray-500">正确率</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-black/20 rounded-xl p-4 flex items-center justify-center">
+                        <button onclick="startQuiz()" id="quiz-btn" class="w-full py-3 rounded-lg bg-amber-600 hover:bg-amber-500 font-bold transition-all">
+                            开始测验
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Practice Section -->
+        <section id="section-practice" class="hidden space-y-6">
+            <div class="grid md:grid-cols-3 gap-6">
+                <!-- Daily Goal -->
+                <div class="glass-panel rounded-3xl p-6 text-center">
+                    <h3 class="text-lg font-bold text-gray-400 mb-4">今日练习目标</h3>
+                    <div class="relative w-32 h-32 mx-auto mb-4">
+                        <svg class="w-full h-full transform -rotate-90">
+                            <circle cx="64" cy="64" r="56" stroke="rgba(255,255,255,0.1)" stroke-width="12" fill="none"/>
+                            <circle id="progress-circle" cx="64" cy="64" r="56" stroke="#f59e0b" stroke-width="12" fill="none" 
+                                    stroke-dasharray="351.86" stroke-dashoffset="351.86" stroke-linecap="round"/>
+                        </svg>
+                        <div class="absolute inset-0 flex items-center justify-center flex-col">
+                            <span id="progress-text" class="text-2xl font-bold text-white">0%</span>
+                            <span class="text-xs text-gray-500">30分钟</span>
+                        </div>
+                    </div>
+                    <p class="text-sm text-gray-400">已完成 <span id="practice-minutes" class="text-amber-400 font-bold">0</span> 分钟</p>
+                </div>
+
+                <!-- Exercise List -->
+                <div class="md:col-span-2 glass-panel rounded-3xl p-6">
+                    <div class="flex justify-between items-center mb-6">
+                        <h3 class="text-lg font-bold text-amber-400">练习项目</h3>
+                        <button onclick="addExercise()" class="px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-sm transition-all">
+                            + 添加项目
+                        </button>
+                    </div>
+                    
+                    <div id="exercise-list" class="space-y-3">
+                        <div class="flex items-center gap-4 p-4 rounded-xl bg-black/20 hover:bg-black/30 transition-all group">
+                            <input type="checkbox" class="w-5 h-5 rounded accent-amber-500 cursor-pointer" onchange="updateProgress()">
+                            <div class="flex-1">
+                                <div class="font-medium">爬格子练习 (Spider Exercise)</div>
+                                <div class="text-sm text-gray-500">15分钟 · 速度 60bpm</div>
+                            </div>
+                            <button class="opacity-0 group-hover:opacity-100 text-gray-500 hover:text-red-400 transition-all">✕</button>
+                        </div>
+                        
+                        <div class="flex items-center gap-4 p-4 rounded-xl bg-black/20 hover:bg-black/30 transition-all group">
+                            <input type="checkbox" class="w-5 h-5 rounded accent-amber-500 cursor-pointer" onchange="updateProgress()">
+                            <div class="flex-1">
+                                <div class="font-medium">C大调和弦转换</div>
+                                <div class="text-sm text-gray-500">10分钟 · C-G-Am-F</div>
+                            </div>
+                            <button class="opacity-0 group-hover:opacity-100 text-gray-500 hover:text-red-400 transition-all">✕</button>
+                        </div>
+                        
+                        <div class="flex items-center gap-4 p-4 rounded-xl bg-black/20 hover:bg-black/30 transition-all group">
+                            <input type="checkbox" class="w-5 h-5 rounded accent-amber-500 cursor-pointer" onchange="updateProgress()">
+                            <div class="flex-1">
+                                <div class="font-medium">音阶模进练习</div>
+                                <div class="text-sm text-gray-500">5分钟 · 五声音阶</div>
+                            </div>
+                            <button class="opacity-0 group-hover:opacity-100 text-gray-500 hover:text-red-400 transition-all">✕</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Practice Log -->
+            <div class="glass-panel rounded-3xl p-6">
+                <h3 class="text-lg font-bold text-amber-400 mb-4">练习日志</h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead class="text-sm text-gray-500 border-b border-white/10">
+                            <tr>
+                                <th class="pb-3">日期</th>
+                                <th class="pb-3">练习内容</th>
+                                <th class="pb-3">时长</th>
+                                <th class="pb-3">质量</th>
+                            </tr>
+                        </thead>
+                        <tbody class="text-sm" id="practice-log">
+                            <tr class="border-b border-white/5">
+                                <td class="py-3 text-gray-400">今天</td>
+                                <td class="py-3">基础和弦</td>
+                                <td class="py-3">20分钟</td>
+                                <td class="py-3"><span class="px-2 py-1 rounded-full bg-green-500/20 text-green-400 text-xs">优秀</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // Audio Context for generating sounds
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx = new AudioContext();
+        
+        // State
+        let isMetronomePlaying = false;
+        let metronomeInterval = null;
+        let currentBpm = 120;
+        let currentPattern = '4/4';
+        let practiceTime = 0;
+        let timerInterval = null;
+        let notesPlayed = 0;
+        let correctAnswers = 0;
+
+        // Chord Data
+        const chords = [
+            { name: 'C', type: 'major', fingers: 'x32010', notes: ['C', 'E', 'G'] },
+            { name: 'D', type: 'major', fingers: 'xx0232', notes: ['D', 'F#', 'A'] },
+            { name: 'E', type: 'major', fingers: '022100', notes: ['E', 'G#', 'B'] },
+            { name: 'F', type: 'major', fingers: '133211', notes: ['F', 'A', 'C'] },
+            { name: 'G', type: 'major', fingers: '320003', notes: ['G', 'B', 'D'] },
+            { name: 'A', type: 'major', fingers: 'x02220', notes: ['A', 'C#', 'E'] },
+            { name: 'Am', type: 'minor', fingers: 'x02210', notes: ['A', 'C', 'E'] },
+            { name: 'Em', type: 'minor', fingers: '022000', notes: ['E', 'G', 'B'] },
+            { name: 'Dm', type: 'minor', fingers: 'xx0231', notes: ['D', 'F', 'A'] },
+            { name: 'G7', type: 'seven', fingers: '320001', notes: ['G', 'B', 'D', 'F'] },
+            { name: 'C7', type: 'seven', fingers: 'x32310', notes: ['C', 'E', 'G', 'Bb'] },
+            { name: 'D7', type: 'seven', fingers: 'xx0212', notes: ['D', 'F#', 'A', 'C'] },
+            { name: 'E7', type: 'seven', fingers: '020100', notes: ['E', 'G#', 'B', 'D'] },
+            { name: 'Am7', type: 'seven', fingers: 'x02010', notes: ['A', 'C', 'E', 'G'] },
+            { name: 'Bm', type: 'minor', fingers: 'x24432', notes: ['B', 'D', 'F#'] },
+            { name: 'Fmaj7', type: 'seven', fingers: '1x221x', notes: ['F', 'A', 'C', 'E'] }
+        ];
+
+        // Note frequencies
+        const noteFrequencies = {
+            'E2': 82.41, 'F2': 87.31, 'F#2': 92.50, 'G2': 98.00, 'G#2': 103.83, 'A2': 110.00,
+            'A#2': 116.54, 'B2': 123.47, 'C3': 130.81, 'C#3': 138.59, 'D3': 146.83, 'D#3': 155.56,
+            'E3': 164.81, 'F3': 174.61, 'F#3': 185.00, 'G3': 196.00, 'G#3': 207.65, 'A3': 220.00,
+            'A#3': 233.08, 'B3': 246.94, 'C4': 261.63, 'C#4': 277.18, 'D4': 293.66, 'D#4': 311.13,
+            'E4': 329.63, 'F4': 349.23, 'F#4': 369.99, 'G4': 392.00, 'G#4': 415.30, 'A4': 440.00,
+            'A#4': 466.16, 'B4': 493.88, 'C5': 523.25, 'C#5': 554.37, 'D5': 587.33, 'D#5': 622.25,
+            'E5': 659.25
+        };
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            renderChords();
+            initFretboard();
+            startPracticeTimer();
+            
+            // BPM Slider
+            const bpmSlider = document.getElementById('bpm-slider');
+            bpmSlider.addEventListener('input', (e) => {
+                currentBpm = parseInt(e.target.value);
+                document.getElementById('bpm-display').textContent = currentBpm;
+                document.getElementById('bpm-value').textContent = currentBpm;
+                document.documentElement.style.setProperty('--bpm', currentBpm);
+                
+                if (isMetronomePlaying) {
+                    stopMetronome();
+                    startMetronome();
+                }
+            });
+        });
+
+        // Tab Switching
+        function switchTab(tabName) {
+            // Hide all sections
+            document.querySelectorAll('section').forEach(section => {
+                section.classList.add('hidden');
+            });
+            
+            // Show selected section
+            document.getElementById(`section-${tabName}`).classList.remove('hidden');
+            
+            // Update tab buttons
+            document.querySelectorAll('nav button').forEach(btn => {
+                btn.classList.remove('active-tab');
+                btn.classList.add('hover:bg-white/10');
+            });
+            
+            const activeBtn = document.getElementById(`tab-${tabName}`);
+            activeBtn.classList.add('active-tab');
+            activeBtn.classList.remove('hover:bg-white/10');
+        }
+
+        // Metronome Functions
+        function toggleMetronome() {
+            if (isMetronomePlaying) {
+                stopMetronome();
+            } else {
+                startMetronome();
+            }
+        }
+
+        function startMetronome() {
+            isMetronomePlaying = true;
+            document.getElementById('metro-toggle').textContent = '停止';
+            document.getElementById('metro-toggle').classList.remove('from-green-600', 'to-green-700');
+            document.getElementById('metro-toggle').classList.add('from-red-600', 'to-red-700');
+            document.getElementById('pendulum').classList.add('swinging');
+            
+            const interval = 60000 / currentBpm;
+            let beat = 0;
+            
+            metronomeInterval = setInterval(() => {
+                playClick(beat === 0 ? 1000 : 800);
+                beat = (beat + 1) % 4;
+            }, interval);
+        }
+
+        function stopMetronome() {
+            isMetronomePlaying = false;
+            document.getElementById('metro-toggle').textContent = '开始';
+            document.getElementById('metro-toggle').classList.add('from-green-600', 'to-green-700');
+            document.getElementById('metro-toggle').classList.remove('from-red-600', 'to-red-700');
+            document.getElementById('pendulum').classList.remove('swinging');
+            clearInterval(metronomeInterval);
+        }
+
+        function playClick(frequency = 1000) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.frequency.value = frequency;
+            gain.gain.setValueAtTime(0.5, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.05);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 0.05);
+        }
+
+        let tapTimes = [];
+        function tapTempo() {
+            const now = Date.now();
+            tapTimes.push(now);
+            
+            if (tapTimes.length > 1) {
+                const intervals = [];
+                for (let i = 1; i < tapTimes.length; i++) {
+                    intervals.push(tapTimes[i] - tapTimes[i-1]);
+                }
+                const avgInterval = intervals.reduce((a, b) => a + b) / intervals.length;
+                const bpm = Math.round(60000 / avgInterval);
+                
+                if (bpm >= 40 && bpm <= 208) {
+                    currentBpm = bpm;
+                    document.getElementById('bpm-slider').value = bpm;
+                    document.getElementById('bpm-display').textContent = bpm;
+                    document.getElementById('bpm-value').textContent = bpm;
+                }
+            }
+            
+            if (tapTimes.length > 4) tapTimes.shift();
+        }
+
+        function setPattern(pattern) {
+            currentPattern = pattern;
+            document.getElementById('current-pattern').textContent = pattern;
+            
+            document.querySelectorAll('.pattern-btn').forEach(btn => {
+                btn.classList.remove('border-amber-500/50');
+                btn.classList.add('border-transparent');
+            });
+            event.target.closest('.pattern-btn').classList.add('border-amber-500/50');
+            event.target.closest('.pattern-btn').classList.remove('border-transparent');
+        }
+
+        // Chord Functions
+        function renderChords(filter = 'all') {
+            const grid = document.getElementById('chords-grid');
+            grid.innerHTML = '';
+            
+            const filtered = filter === 'all' ? chords : chords.filter(c => c.type === filter);
+            
+            filtered.forEach(chord => {
+                const div = document.createElement('div');
+                div.className = 'chord-shape bg-white/5 rounded-2xl p-6 cursor-pointer border border-white/10 hover:border-amber-500/50';
+                div.innerHTML = `
+                    <div class="text-3xl font-bold text-amber-400 mb-1">${chord.name}</div>
+                    <div class="text-sm text-gray-500 capitalize">${chord.type}</div>
+                    <div class="mt-3 text-xs text-gray-600 font-mono">${chord.fingers}</div>
+                `;
+                div.onclick = () => showChordDetail(chord);
+                grid.appendChild(div);
+            });
+        }
+
+        function filterChords(type) {
+            document.querySelectorAll('.chord-filter').forEach(btn => {
+                btn.classList.remove('bg-amber-500', 'text-white');
+                btn.classList.add('bg-white/10');
+            });
+            event.target.classList.add('bg-amber-500', 'text-white');
+            event.target.classList.remove('bg-white/10');
+            renderChords(type);
+        }
+
+        function showChordDetail(chord) {
+            document.getElementById('chord-detail').classList.remove('hidden');
+            document.getElementById('selected-chord-name').textContent = chord.name + ' ' + chord.type;
+            document.getElementById('chord-root').textContent = chord.notes[0];
+            document.getElementById('chord-third').textContent = chord.notes[1];
+            document.getElementById('chord-fifth').textContent = chord.notes[2];
+            
+            renderChordDiagram(chord);
+        }
+
+        function renderChordDiagram(chord) {
+            const container = document.getElementById('chord-diagram');
+            const strings = 6;
+            const frets = 5;
+            const width = 240;
+            const height = 200;
+            
+            let svg = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
+            
+            // Draw fret lines
+            for (let i = 0; i <= frets; i++) {
+                const y = 20 + i * 36;
+                svg += `<line x1="20" y1="${y}" x2="220" y2="${y}" stroke="#444" stroke-width="${i === 0 ? 4 : 1}"/>`;
+            }
+            
+            // Draw string lines
+            for (let i = 0; i < strings; i++) {
+                const x = 20 + i * 40;
+                svg += `<line x1="${x}" y1="20" x2="${x}" y2="${20 + frets * 36}" stroke="#666" stroke-width="2"/>`;
+            }
+            
+            // Draw finger positions
+            const fingerPositions = chord.fingers.split('');
+            fingerPositions.forEach((fret, stringIndex) => {
+                if (fret !== 'x' && fret !== '0') {
+                    const x = 20 + stringIndex * 40;
+                    const y = 20 + (parseInt(fret) - 0.5) * 36;
+                    svg += `<circle cx="${x}" cy="${y}" r="14" fill="#f59e0b"/>`;
+                    svg += `<text x="${x}" y="${y + 5}" text-anchor="middle" fill="black" font-size="14" font-weight="bold">${fret}</text>`;
+                } else if (fret === '0') {
+                    const x = 20 + stringIndex * 40;
+                    svg += `<circle cx="${x}" cy="8" r="6" stroke="#f59e0b" stroke-width="2" fill="none"/>`;
+                } else if (fret === 'x') {
+                    const x = 20 + stringIndex * 40;
+                    svg += `<text x="${x}" y="12" text-anchor="middle" fill="#666" font-size="16">×</text>`;
+                }
+            });
+            
+            svg += '</svg>';
+            container.innerHTML = svg;
+        }
+
+        function playChord() {
+            const chordName = document.getElementById('selected-chord-name').textContent.split(' ')[0];
+            const chord = chords.find(c => c.name === chordName);
+            if (chord) {
+                chord.notes.forEach((note, index) => {
+                    setTimeout(() => playNoteByName(note), index * 100);
+                });
+            }
+        }
+
+        function playNoteByName(note) {
+            const freq = noteFrequencies[note + '3'] || noteFrequencies[note + '4'] || 440;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.frequency.value = freq;
+            osc.type = 'triangle';
+            gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 1);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 1);
+        }
+
+        // Fretboard Functions
+        function initFretboard() {
+            const container = document.getElementById('fretboard-container');
+            const strings = ['E', 'A', 'D', 'G', 'B', 'E'];
+            const openNotes = ['E4', 'B3', 'G3', 'D3', 'A2', 'E2'];
+            
+            strings.forEach((string, stringIndex) => {
+                const stringDiv = document.createElement('div');
+                stringDiv.className = 'flex items-center h-10 relative';
+                
+                // Open string note
+                const openBtn = document.createElement('button');
+                openBtn.className = 'w-12 h-8 rounded bg-white/10 hover:bg-amber-500/20 text-xs font-mono transition-all';
+                openBtn.textContent = string;
+                openBtn.onclick = () => playString(stringIndex, 0);
+                stringDiv.appendChild(openBtn);
+                
+                // Frets
+                const fretContainer = document.createElement('div');
+                fretContainer.className = 'flex-1 flex relative h-full';
+                
+                for (let fret = 1; fret <= 12; fret++) {
+                    const fretBtn = document.createElement('button');
+                    fretBtn.className = 'flex-1 h-full border-r border-white/5 hover:bg-white/10 transition-all relative group';
+                    
+                    // Fret markers
+                    if ([3, 5, 7, 9].includes(fret) && stringIndex === 2) {
+                        const marker = document.createElement('div');
+                        marker.className = 'absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white/20';
+                        fretBtn.appendChild(marker);
+                    }
+                    if (fret === 12 && (stringIndex === 1 || stringIndex === 3)) {
+                        const marker = document.createElement('div');
+                        marker.className = 'absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white/20';
+                        fretBtn.appendChild(marker);
+                    }
+                    
+                    // Note label on hover
+                    const note = getNoteAtFret(stringIndex, fret);
+                    const label = document.createElement('span');
+                    label.className = 'absolute inset-0 flex items-center justify-center text-xs font-mono opacity-0 group-hover:opacity-100 text-amber-400 pointer-events-none';
+                    label.textContent = note;
+                    fretBtn.appendChild(label);
+                    
+                    fretBtn.onclick = () => playString(stringIndex, fret);
+                    fretContainer.appendChild(fretBtn);
+                }
+                
+                stringDiv.appendChild(fretContainer);
+                container.appendChild(stringDiv);
+            });
+        }
+
+        function getNoteAtFret(stringIndex, fret) {
+            const notes = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+            const openNotes = ['E', 'B', 'G', 'D', 'A', 'E'];
+            const openIndex = notes.indexOf(openNotes[stringIndex]);
+            return notes[(openIndex + fret) % 12];
+        }
+
+        function playString(stringIndex, fret) {
+            const openFreqs = [329.63, 246.94, 196.00, 146.83, 110.00, 82.41];
+            const fretMultiplier = Math.pow(2, fret / 12);
+            const freq = openFreqs[stringIndex] * fretMultiplier;
+            
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.frequency.value = freq;
+            osc.type = 'sawtooth';
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 1.5);
+            
+            osc.start(audioCtx.currentTime);
+            osc.stop(audioCtx.currentTime + 1.5);
+            
+            // Visual feedback
+            notesPlayed++;
+            document.getElementById('note-count').textContent = notesPlayed;
+        }
+
+        function updateFretboard() {
+            // Re-render with scale highlighting
+            initFretboard();
+        }
+
+        function startQuiz() {
+            alert('听音训练模式：系统会播放一个音符，请在指板上点击正确的位置！');
+        }
+
+        // Practice Timer
+        function startPracticeTimer() {
+            timerInterval = setInterval(() => {
+                practiceTime++;
+                const hours = Math.floor(practiceTime / 3600);
+                const minutes = Math.floor((practiceTime % 3600) / 60);
+                const seconds = practiceTime % 60;
+                
+                document.getElementById('practice-timer').textContent = 
+                    `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                
+                // Update progress
+                const totalMinutes = Math.floor(practiceTime / 60);
+                document.getElementById('practice-minutes').textContent = totalMinutes;
+                
+                const percentage = Math.min((totalMinutes / 30) * 100, 100);
+                document.getElementById('progress-text').textContent = Math.floor(percentage) + '%';
+                
+                const circumference = 2 * Math.PI * 56;
+                const offset = circumference - (percentage / 100) * circumference;
+                document.getElementById('progress-circle').style.strokeDashoffset = offset;
+            }, 1000);
+        }
+
+        function updateProgress() {
+            const checkboxes = document.querySelectorAll('#exercise-list input[type="checkbox"]');
+            const checked = document.querySelectorAll('#exercise-list input[type="checkbox"]:checked');
+            // Could add additional logic here
+        }
+
+        function addExercise() {
+            const name = prompt('输入练习项目名称：');
+            if (name) {
+                const list = document.getElementById('exercise-list');
+                const div = document.createElement('div');
+                div.className = 'flex items-center gap-4 p-4 rounded-xl bg-black/20 hover:bg-black/30 transition-all group animate-fade-in';
+                div.innerHTML = `
+                    <input type="checkbox" class="w-5 h-5 rounded accent-amber-500 cursor-pointer" onchange="updateProgress()">
+                    <div class="flex-1">
+                        <div class="font-medium">${name}</div>
+                        <div class="text-sm text-gray-500">自定义练习</div>
+                    </div>
+                    <button onclick="this.parentElement.remove()" class="opacity-0 group-hover:opacity-100 text-gray-500 hover:text-red-400 transition-all">✕</button>
+                `;
+                list.appendChild(div);
+            }
+        }
+    </script>
+</body>
+</html>
